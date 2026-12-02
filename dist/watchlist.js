@@ -300,7 +300,7 @@ function renderRows() {
     identity.append(link, element('small', row.key.split(':')[1]));
     tr.append(identity, element('td', row.country), element('td', numeric(row.cap) ? number.format(row.cap / 1e9) : 'N/A'));
     for (const metric of ['day', ...periods]) tr.append(element('td', percent(row[metric]), row[metric] > 0 ? 'gain' : row[metric] < 0 ? 'loss' : ''));
-    tr.append(element('td', (row.quoteTime || 'N/A') + (row.returnDate ? ' · 수익률 ' + row.returnDate : '')));
+    tr.append(element('td', (row.quoteTime || 'N/A') + (row.returnDate ? ' · 수익률 ' + row.returnDate + (row.returnSource ? ' · ' + row.returnSource : '') : '')));
     return tr;
   }));
   if (!hits.length) {
@@ -320,19 +320,19 @@ function load(input) {
   sourceLedger = valid;
   historyInput.disabled = false;
   data = { ...valid, companies: valid.companies.map(withReturns) };
-  fields.status.textContent = data.asOf + ' 기준 스냅샷 · ' + data.companies.length + '개 기업 · 자동 갱신 미연결';
+  fields.status.textContent = data.asOf + ' 기준 스냅샷 · ' + data.companies.length + '개 기업 · 시총은 조회 스냅샷';
   options(fields.sector,'전체 섹터',data.sectors);
   options(fields.country,'전체 국가',[...new Set(data.companies.map(row => row.country))].sort((a,b) => a.localeCompare(b,'ko')));
   fields.content.hidden = false;
   renderCards();
-  if (history.size) applyHistory();
-  else refresh();
+  applyHistory();
 }
 
 const historyInput = byId('watch-history');
 const historyStatus = byId('watch-history-status');
 let sourceLedger;
 let history = new Map();
+let publicHistory = {};
 
 function parseHistory(text) {
   const [header, ...lines] = text.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
@@ -360,6 +360,17 @@ function applyHistory() {
   let matched = 0;
   data.companies = sourceLedger.companies.map(row => {
     const prices = history.get(row.key);
+    if (!prices && !row.closes?.length) {
+      const [ticker, exchange] = row.key.split(':');
+      const krx = ['KRX', 'KOSDAQ'].includes(exchange);
+      const bars = krx ? publicHistory.krx?.stocks?.[ticker] : exchange === 'TPE'
+        ? Object.entries(publicHistory.twse?.days ?? {}).map(([date, stocks]) => [date, stocks[ticker]]) : null;
+      const closes = bars?.filter(([, close]) => numeric(close) && close > 0).map(([date, close]) => ({date, close}));
+      if (closes?.length) {
+        matched++;
+        return withReturns({...row, closes, returnSource: krx ? 'KRX 원종가' : 'TWSE 원종가'});
+      }
+    }
     if (!prices) return withReturns(row);
     matched++;
     const closes = [...(Array.isArray(row.closes) ? row.closes : []),
@@ -368,6 +379,7 @@ function applyHistory() {
   });
   const available = data.companies.filter(row => periods.some(period => numeric(row[period]))).length;
   historyStatus.textContent = '과거 종가 연결 ' + matched + '개 · 기간 수익률 표시 ' + available + '개';
+  renderCards();
   refresh();
 }
 
@@ -437,4 +449,12 @@ try {
   if (saved) load(JSON.parse(saved));
 } catch {
   fields.status.textContent = '저장된 원장을 읽을 수 없습니다. JSON 파일을 다시 불러오세요.';
+}
+
+if (location.protocol === 'https:' || location.protocol === 'http:') {
+  Promise.allSettled(Object.entries({krx:'index-price-history.json', twse:'watchlist-twse.json'}).map(async ([market, path]) => {
+    const response = await fetch(new URL('data/' + path, location.href));
+    if (!response.ok) throw new Error(market + ' close history unavailable');
+    publicHistory[market] = await response.json();
+  })).then(() => applyHistory());
 }
