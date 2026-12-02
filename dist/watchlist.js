@@ -355,6 +355,44 @@ function parseHistory(text) {
   return result;
 }
 
+function csvRows(text) {
+  const rows = [];
+  let row = [], field = '', quoted = false;
+  const input = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < input.length; i++) {
+    const char = input[i];
+    if (char === '"') {
+      if (quoted && input[i + 1] === '"') { field += '"'; i++; }
+      else quoted = !quoted;
+    } else if (char === ',' && !quoted) {
+      row.push(field); field = '';
+    } else if (char === '\n' && !quoted) {
+      row.push(field.replace(/\r$/, '')); rows.push(row); row = []; field = '';
+    } else field += char;
+  }
+  if (quoted) throw new Error('CSV의 따옴표가 닫히지 않았습니다.');
+  if (field || row.length) rows.push([...row, field.replace(/\r$/, '')]);
+  return rows;
+}
+
+function normalizeHistory(text) {
+  const firstLine = text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0];
+  if (firstLine === 'key,date,close') return parseHistory(text);
+  const [header, ...rows] = csvRows(text);
+  const columns = ['TradDt', 'Src', 'Sgmt', 'FinInstrmTp', 'TckrSymb', 'SctySrs', 'ClsPric'];
+  const indices = columns.map(column => header?.indexOf(column) ?? -1);
+  if (indices.includes(-1)) throw new Error('key,date,close 또는 NSE UDiFF 종가 CSV를 선택하세요.');
+  const records = ['key,date,close'];
+  for (const row of rows) {
+    const [date, source, segment, type, ticker, series, close] = indices.map(index => row[index]);
+    if (source !== 'NSE' || segment !== 'CM' || type !== 'STK' || series !== 'EQ' || !close?.trim()) continue;
+    if (!ticker || !/^[A-Z0-9.%&_-]+$/.test(ticker)) continue;
+    if (Number(close) > 0) records.push(ticker + ':NSE,' + date + ',' + close);
+  }
+  if (records.length === 1) throw new Error('NSE 파일에서 정규 주식 종가를 찾지 못했습니다.');
+  return parseHistory(records.join('\n'));
+}
+
 function applyHistory() {
   if (!sourceLedger) return;
   let matched = 0;
@@ -373,9 +411,8 @@ function applyHistory() {
     }
     if (!prices) return withReturns(row);
     matched++;
-    const closes = [...(Array.isArray(row.closes) ? row.closes : []),
-      ...Array.from(prices, ([date, close]) => ({ date, close }))];
-    return withReturns({ ...row, closes });
+    const closes = Array.from(prices, ([date, close]) => ({ date, close }));
+    return withReturns({ ...row, closes, returnSource: 'CSV 종가' });
   });
   const available = data.companies.filter(row => periods.some(period => numeric(row[period]))).length;
   historyStatus.textContent = '과거 종가 연결 ' + matched + '개 · 기간 수익률 표시 ' + available + '개';
@@ -400,16 +437,28 @@ function historyStorage(mode, text) {
 }
 
 historyInput.onchange = async () => {
-  const file = historyInput.files[0];
-  if (!file) return;
+  const files = Array.from(historyInput.files);
+  if (!files.length) return;
   historyInput.disabled = true;
   try {
-    const text = await file.text();
-    const next = parseHistory(text);
+    const selected = new Set(sourceLedger.companies.map(row => row.key));
+    const next = new Map();
+    for (const file of files) {
+      for (const [key, prices] of normalizeHistory(await file.text())) {
+        if (!selected.has(key)) continue;
+        if (!next.has(key)) next.set(key, new Map());
+        for (const [date, close] of prices) next.get(key).set(date, close);
+      }
+    }
     if (!sourceLedger.companies.some(row => next.has(row.key))) throw new Error('원장과 일치하는 거래소·티커가 없습니다.');
-    history = next;
+    for (const [key, prices] of next) {
+      if (!history.has(key)) history.set(key, new Map());
+      for (const [date, close] of prices) history.get(key).set(date, close);
+    }
     applyHistory();
-    try { await historyStorage('readwrite', text); }
+    const records = ['key,date,close'];
+    for (const [key, prices] of history) for (const [date, close] of prices) records.push([key,date,close].join(','));
+    try { await historyStorage('readwrite', records.join('\n')); }
     catch { historyStatus.textContent += ' · 브라우저 저장 실패 (현재 화면에만 표시)'; }
   } catch (error) {
     historyStatus.textContent = error.message;
