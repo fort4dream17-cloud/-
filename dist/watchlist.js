@@ -317,14 +317,104 @@ function refresh() {
 
 function load(input) {
   const valid = validate(input);
+  sourceLedger = valid;
+  historyInput.disabled = false;
   data = { ...valid, companies: valid.companies.map(withReturns) };
   fields.status.textContent = data.asOf + ' 기준 스냅샷 · ' + data.companies.length + '개 기업 · 자동 갱신 미연결';
   options(fields.sector,'전체 섹터',data.sectors);
   options(fields.country,'전체 국가',[...new Set(data.companies.map(row => row.country))].sort((a,b) => a.localeCompare(b,'ko')));
   fields.content.hidden = false;
   renderCards();
+  if (history.size) applyHistory();
+  else refresh();
+}
+
+const historyInput = byId('watch-history');
+const historyStatus = byId('watch-history-status');
+let sourceLedger;
+let history = new Map();
+
+function parseHistory(text) {
+  const [header, ...lines] = text.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
+  if (header !== 'key,date,close') throw new Error('CSV 첫 줄은 key,date,close여야 합니다.');
+  const result = new Map();
+  for (const [index, line] of lines.entries()) {
+    if (!line.trim()) continue;
+    const [rawKey, date, price, extra] = line.split(',').map(value => value.trim().replace(/^"([^"]*)"$/, '$1'));
+    const key = rawKey.toUpperCase();
+    const close = Number(price);
+    const timestamp = new Date(date + 'T00:00:00Z');
+    if (extra !== undefined || !/^[A-Z0-9.%&_-]+:[A-Z0-9]+$/.test(key) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(date || '') || !numeric(timestamp.getTime()) ||
+        timestamp.toISOString().slice(0, 10) !== date || !numeric(close) || close <= 0) {
+      throw new Error('CSV ' + (index + 2) + '행의 티커, 날짜 또는 종가를 확인하세요.');
+    }
+    if (!result.has(key)) result.set(key, new Map());
+    result.get(key).set(date, close);
+  }
+  return result;
+}
+
+function applyHistory() {
+  if (!sourceLedger) return;
+  let matched = 0;
+  data.companies = sourceLedger.companies.map(row => {
+    const prices = history.get(row.key);
+    if (!prices) return withReturns(row);
+    matched++;
+    const closes = [...(Array.isArray(row.closes) ? row.closes : []),
+      ...Array.from(prices, ([date, close]) => ({ date, close }))];
+    return withReturns({ ...row, closes });
+  });
+  const available = data.companies.filter(row => periods.some(period => numeric(row[period]))).length;
+  historyStatus.textContent = '과거 종가 연결 ' + matched + '개 · 기간 수익률 표시 ' + available + '개';
   refresh();
 }
+
+function historyStorage(mode, text) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('jh-global-watchlist-history', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('files');
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction('files', mode);
+      const store = tx.objectStore('files');
+      const operation = mode === 'readwrite' ? store.put(text, 'closes') : store.get('closes');
+      tx.oncomplete = () => { db.close(); resolve(operation.result); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  });
+}
+
+historyInput.onchange = async () => {
+  const file = historyInput.files[0];
+  if (!file) return;
+  historyInput.disabled = true;
+  try {
+    const text = await file.text();
+    const next = parseHistory(text);
+    if (!sourceLedger.companies.some(row => next.has(row.key))) throw new Error('원장과 일치하는 거래소·티커가 없습니다.');
+    history = next;
+    applyHistory();
+    try { await historyStorage('readwrite', text); }
+    catch { historyStatus.textContent += ' · 브라우저 저장 실패 (현재 화면에만 표시)'; }
+  } catch (error) {
+    historyStatus.textContent = error.message;
+  } finally {
+    historyInput.value = '';
+    historyInput.disabled = false;
+  }
+};
+
+historyStorage('readonly').then(text => {
+  if (text && !history.size && !historyInput.disabled) {
+    history = parseHistory(text);
+    applyHistory();
+  } else if (text && !sourceLedger) {
+    history = parseHistory(text);
+  }
+}).catch(() => {});
 
 fields.file.onchange = async () => {
   const file = fields.file.files[0];
