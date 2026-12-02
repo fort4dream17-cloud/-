@@ -13,7 +13,7 @@
 <main class="watchlist">
 <section class="panel">
 <div class="section-head"><h2>종목 원장</h2><label class="watch-upload">원장 불러오기<input id="watch-file" type="file" accept=".json,application/json"></label><label class="watch-upload">과거 종가 CSV 불러오기<input id="watch-history" type="file" accept=".csv,text/csv" multiple disabled></label></div>
-<p class="muted">종가 CSV는 key,date,close 형식 또는 인도 NSE의 UDiFF 최종 시세 CSV를 불러올 수 있습니다. NSE ZIP은 압축을 푼 뒤 CSV를 선택하세요. 여러 날짜의 파일을 한 번에 올릴 수 있습니다.</p><p id="watch-history-status" role="status"></p><p id="watch-status" role="status">종목 원장 JSON을 불러오세요. 데이터는 이 브라우저에 저장됩니다.</p>
+<p class="muted">종가 CSV는 key,date,close 형식 또는 인도 NSE의 UDiFF 최종 시세 CSV를 불러올 수 있습니다. NSE ZIP은 압축을 푼 뒤 CSV를 선택하세요. 개별 종목은 Date와 Close 또는 Close/Last 열이 있는 CSV를 사용하세요. 파일명 예시는 NVDA__NASDAQ.csv, 7203__TYO.csv입니다. Date는 YYYY-MM-DD 형식을 사용하세요. Nasdaq의 Close/Last 파일은 MM/DD/YYYY도 지원합니다. 여러 파일을 한 번에 올릴 수 있습니다.</p><p id="watch-history-status" role="status"></p><p id="watch-status" role="status">종목 원장 JSON을 불러오세요. 데이터는 이 브라우저에 저장됩니다.</p>
 </section>
 <section id="watch-content" hidden>
 <section class="panel">
