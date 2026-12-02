@@ -375,13 +375,36 @@ function csvRows(text) {
   return rows;
 }
 
-function normalizeHistory(text) {
+function importSingleListing(header, rows, filename) {
+  const match = filename.match(/^([A-Z0-9.%&_-]+)__([A-Z0-9]+)\.csv$/i);
+  if (!match) throw new Error('개별 종목 CSV 파일명은 티커__거래소.csv 형식이어야 합니다.');
+  const key = (match[1] + ':' + match[2]).toUpperCase();
+  const columns = header.map(label => label.trim().toLowerCase());
+  const dateIndex = columns.indexOf('date');
+  const priceIndex = ['close/last','close','closing price'].map(label => columns.indexOf(label)).find(index => index >= 0);
+  if (dateIndex < 0 || priceIndex === undefined) throw new Error('CSV에 Date와 Close 또는 Close/Last 열이 필요합니다.');
+  const records = ['key,date,close'];
+  for (const row of rows) {
+    if (!row.some(value => value.trim())) continue;
+    let date = (row[dateIndex] ?? '').trim();
+    const usDate = date.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (usDate && columns[priceIndex] === 'close/last') {
+      date = usDate[3] + '-' + usDate[1].padStart(2,'0') + '-' + usDate[2].padStart(2,'0');
+    }
+    const close = (row[priceIndex] ?? '').trim().replace(/^\$/, '').replace(/,/g, '');
+    records.push([key,date,close].join(','));
+  }
+  if (records.length === 1) throw new Error('개별 종목 파일에 종가가 없습니다.');
+  return parseHistory(records.join('\n'));
+}
+
+function normalizeHistory(text, filename = '') {
   const firstLine = text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0];
   if (firstLine === 'key,date,close') return parseHistory(text);
   const [header, ...rows] = csvRows(text);
   const columns = ['TradDt', 'Src', 'Sgmt', 'FinInstrmTp', 'TckrSymb', 'SctySrs', 'ClsPric'];
   const indices = columns.map(column => header?.indexOf(column) ?? -1);
-  if (indices.includes(-1)) throw new Error('key,date,close 또는 NSE UDiFF 종가 CSV를 선택하세요.');
+  if (indices.includes(-1)) return importSingleListing(header ?? [], rows, filename);
   const records = ['key,date,close'];
   for (const row of rows) {
     const [date, source, segment, type, ticker, series, close] = indices.map(index => row[index]);
@@ -444,7 +467,7 @@ historyInput.onchange = async () => {
     const selected = new Set(sourceLedger.companies.map(row => row.key));
     const next = new Map();
     for (const file of files) {
-      for (const [key, prices] of normalizeHistory(await file.text())) {
+      for (const [key, prices] of normalizeHistory(await file.text(), file.name)) {
         if (!selected.has(key)) continue;
         if (!next.has(key)) next.set(key, new Map());
         for (const [date, close] of prices) next.get(key).set(date, close);
