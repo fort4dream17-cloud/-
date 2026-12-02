@@ -12,8 +12,8 @@
 <nav class="site-nav" aria-label="대시보드"><a href="./">수급 모니터</a><a aria-current="page" href="watchlist.html">글로벌 관심종목</a></nav>
 <main class="watchlist">
 <section class="panel">
-<div class="section-head"><h2>종목 원장</h2><label class="watch-upload">원장 불러오기<input id="watch-file" type="file" accept=".json,application/json"></label><label class="watch-upload">과거 종가 CSV 불러오기<input id="watch-history" type="file" accept=".csv,text/csv" disabled></label></div>
-<p class="muted">종가 CSV 형식은 key,date,close입니다. 예시: NVDA:NASDAQ,2026-12-01,180.50. 1년 수익률을 보려면 1년 전 기준 거래일까지 포함하세요.</p><p id="watch-history-status" role="status"></p><p id="watch-status" role="status">종목 원장 JSON을 불러오세요. 데이터는 이 브라우저에 저장됩니다.</p>
+<div class="section-head"><h2>종목 원장</h2><label class="watch-upload">원장 불러오기<input id="watch-file" type="file" accept=".json,application/json"></label><label class="watch-upload">과거 종가 CSV 불러오기<input id="watch-history" type="file" accept=".csv,text/csv" multiple disabled></label></div>
+<p class="muted">종가 CSV는 key,date,close 형식 또는 인도 NSE의 UDiFF 최종 시세 CSV를 불러올 수 있습니다. NSE ZIP은 압축을 푼 뒤 CSV를 선택하세요. 여러 날짜의 파일을 한 번에 올릴 수 있습니다.</p><p id="watch-history-status" role="status"></p><p id="watch-status" role="status">종목 원장 JSON을 불러오세요. 데이터는 이 브라우저에 저장됩니다.</p>
 </section>
 <section id="watch-content" hidden>
 <section class="panel">
