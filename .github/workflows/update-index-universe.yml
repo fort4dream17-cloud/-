@@ -6,8 +6,8 @@ on:
     branches: [main]
     paths: ['scripts/kiwoom_flow.py', 'tests/test_kiwoom.py', 'tests/test_refresh_health.py', 'scripts/krx_openapi.py', 'scripts/collect-openapi.py', 'scripts/collect.py', 'config/refresh-control.json', 'tests/test_openapi.py', '.github/workflows/update-index-universe.yml']
   schedule:
-    # 20:35 Asia/Seoul, Monday-Friday; GitHub scheduling may start later.
-    - cron: '35 11 * * 1-5'
+    # 20:35-23:35 KST: collect target session; later checks skip when current.
+    - cron: '35 11-14 * * 1-5'
     # Morning recovery checks (06:15, 08:15, 09:15 KST), skip collection when current.
     - cron: '15 21,23 * * 0-4'
     - cron: '15 0 * * 1-5'

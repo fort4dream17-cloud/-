@@ -61,7 +61,7 @@ def refresh_prices(root,client,end):
       'notes':['비수정 종가·배당 미반영. 기업행위 시 수익률 왜곡 가능.','세부 수급과 가격 기준일은 별도로 표시합니다.','기존 검증된 종가 이력을 보존하고 신규 관측일만 API로 보완합니다.']},
       'benchmarks':[[d,bench[d]] for d in sessions],'stocks':{c:[[d,*saved[c].get(d,[None,None])] for d in sessions] for c in sorted(selected)}}
     atomic(data/'index-price-history.json',result)
-    state={'status':'success','as_of':iso(latest),'updated_at':stamp,'stock_count':len(current),'sessions':len(sessions),'source':'KRX OpenAPI','web_login':False}
+    state={'status':'success' if latest==end else 'source_delayed','requested_as_of':iso(end),'freshness':'current' if latest==end else 'pending_source','message':'요청 기준일 자료 확보' if latest==end else '요청 기준일 '+iso(end)+' 자료 미확보 · 보존 기준일 '+iso(latest)+' · 휴장 또는 공급자 반영 지연 확인 필요','as_of':iso(latest),'updated_at':stamp,'stock_count':len(current),'sessions':len(sessions),'source':'KRX OpenAPI','web_login':False}
     atomic(data/'price-status.json',state);return state
 def refresh_etfs(root,client,end):
     data=root/'dist/data';old=read(data/'etf-openapi-history.json',{'days':[]})
@@ -116,8 +116,8 @@ def run(root,client,end,probe=False):
             atomic(data/'etf-status.json',{'status':'api_limited','openapi_mode':True,'as_of':etfs.get('as_of'),'universe_count':etfs.get('count'),
                 'checked_at':now().isoformat(),'message':'OpenAPI 전용 · ETF 시세/NAV/순자산/발행좌수만 갱신. PDF·CU 구성수량 미제공으로 종목별 패시브 압력은 N/A.'+(' API 오류: '+etfs['message'] if etfs['status']=='failed' else ''),'web_login':False})
     report['request_count']=client.calls
-    good=all(s['status']=='success' for s in report['services']) if probe else all(c['status']=='success' for c in report['components'].values())
-    report['status']='success' if good else 'partial_or_failed'
+    good=all(s['status']=='success' for s in report['services']) if probe else all(c['status'] in ('success','source_delayed') for c in report['components'].values())
+    report['status']=('source_delayed' if any(c.get('status')=='source_delayed' for c in report['components'].values()) else 'success') if good else 'partial_or_failed'
     atomic(data/'krx-openapi-status.json',report)
     atomic(data/'krx-auth.json',{'status':'disabled','web_login':False,'checked_at':now().isoformat(),'message':'KRX 웹 로그인 영구 중지. OpenAPI AUTH_KEY만 사용합니다.','automatic_retry':False})
     print(json.dumps(report,ensure_ascii=False));return 0 if good else 1
