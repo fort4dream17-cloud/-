@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>글로벌 관심종목 | JH Analytics</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="watchlist.js"></script>
+</head>
+<body>
+<header><div><small>JH ANALYTICS</small><h1>글로벌 관심종목</h1></div></header>
+<nav class="site-nav" aria-label="대시보드"><a href="./">수급 모니터</a><a aria-current="page" href="watchlist.html">글로벌 관심종목</a></nav>
+<main class="watchlist">
+<section class="panel">
+<div class="section-head"><h2>종목 원장</h2><label class="watch-upload">원장 불러오기<input id="watch-file" type="file" accept=".json,application/json"></label></div>
+<p id="watch-status" role="status">종목 원장 JSON을 불러오세요. 데이터는 이 브라우저에 저장됩니다.</p>
+</section>
+<section id="watch-content" hidden>
+<section class="panel">
+<h2>섹터별 대표 종목</h2>
+<p class="muted">조회 시총 상위 3개 · 섹터를 누르면 아래 종목표로 이동합니다.</p>
+<div id="watch-sectors" class="watch-sectors"></div>
+</section>
+<section class="panel" id="watch-detail">
+<div class="section-head"><h2>종목 검색·비교</h2><span id="watch-count" role="status"></span></div>
+<div class="toolbar watch-filters">
+<select id="watch-sector" aria-label="섹터"></select>
+<select id="watch-country" aria-label="국가"></select>
+<input id="watch-query" type="search" aria-label="종목 검색" placeholder="기업명 / 티커 검색">
+<select id="watch-sort" aria-label="정렬"><option value="cap">USD 시총</option><option value="day">당일 등락률</option><option value="week">5일 수익률</option><option value="month">1개월 수익률</option></select>
+</div>
+<p class="muted">시총은 조회 시점의 USD 환산 참고값입니다. 수익률·기준 시각이 없는 경우 N/A로 표시합니다.</p>
+<div class="table-scroll watch-table" tabindex="0" aria-label="글로벌 관심종목 시세">
+<table><thead><tr><th scope="col">기업 / 티커</th><th scope="col">국가</th><th scope="col">시총 (USD bn)</th><th scope="col">당일</th><th scope="col">5일</th><th scope="col">1개월</th><th scope="col">현지 기준 시각</th></tr></thead><tbody id="watch-rows"></tbody></table>
+</div>
+<div class="watch-pages"><button id="watch-prev">이전</button><span id="watch-page"></span><button id="watch-next">다음</button></div>
+</section>
+</section>
+</main>
+</body>
+</html>
