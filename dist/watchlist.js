@@ -178,6 +178,38 @@ const companyLabel = row => (displayNames[row.key] || row.name) + ' (' + ticker(
 
 const storageKey = 'jh-global-watchlist-v1';
 const pageSize = 40;
+const periods = ['week', 'month', 'quarter', 'halfYear', 'year', 'ytd'];
+
+function withReturns(row) {
+  if (!Array.isArray(row.closes)) return row;
+  const closes = new Map();
+  for (const observation of row.closes) {
+    if (typeof observation?.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(observation.date) ||
+        !numeric(observation.close) || observation.close <= 0) continue;
+    const date = new Date(observation.date + 'T00:00:00Z');
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== observation.date) continue;
+    closes.set(observation.date, observation.close);
+  }
+  const series = [...closes].sort(([a], [b]) => a.localeCompare(b));
+  if (series.length < 2) return row;
+  const [date, close] = series.at(-1);
+  const end = new Date(date + 'T00:00:00Z');
+  const year = end.getUTCFullYear(), month = end.getUTCMonth(), day = end.getUTCDate();
+  const monthsBack = months => new Date(Date.UTC(year, month - months,
+    Math.min(day, new Date(Date.UTC(year, month - months + 1, 0)).getUTCDate())));
+  const targets = [
+    new Date(Date.UTC(year, month, day - 7)), monthsBack(1), monthsBack(3),
+    monthsBack(6), monthsBack(12), new Date(Date.UTC(year - 1, 11, 31))
+  ];
+  const result = { ...row, returnDate: date };
+  for (const [index, period] of periods.entries()) {
+    const target = targets[index];
+    const basis = series.findLast(([date]) => date <= target.toISOString().slice(0, 10));
+    const age = basis ? (target - new Date(basis[0] + 'T00:00:00Z')) / 86400000 : Infinity;
+    result[period] = age <= 7 ? close / basis[1] - 1 : null;
+  }
+  return result;
+}
 const byId = id => document.getElementById(id);
 const fields = Object.fromEntries(['file', 'status', 'content', 'sectors', 'sector', 'country', 'query', 'sort', 'rows', 'count', 'prev', 'next', 'page', 'detail'].map(id => [id, byId('watch-' + id)]));
 const number = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 });
@@ -267,13 +299,13 @@ function renderRows() {
     link.rel = 'noopener noreferrer';
     identity.append(link, element('small', row.key.split(':')[1]));
     tr.append(identity, element('td', row.country), element('td', numeric(row.cap) ? number.format(row.cap / 1e9) : 'N/A'));
-    for (const metric of ['day','week','month']) tr.append(element('td', percent(row[metric]), row[metric] > 0 ? 'gain' : row[metric] < 0 ? 'loss' : ''));
-    tr.append(element('td', row.quoteTime || 'N/A'));
+    for (const metric of ['day', ...periods]) tr.append(element('td', percent(row[metric]), row[metric] > 0 ? 'gain' : row[metric] < 0 ? 'loss' : ''));
+    tr.append(element('td', (row.quoteTime || 'N/A') + (row.returnDate ? ' · 수익률 ' + row.returnDate : '')));
     return tr;
   }));
   if (!hits.length) {
     const message = element('td', '검색 조건과 일치하는 종목이 없습니다.');
-    message.colSpan = 7;
+    message.colSpan = 11;
     fields.rows.insertRow().append(message);
   }
 }
@@ -284,7 +316,8 @@ function refresh() {
 }
 
 function load(input) {
-  data = validate(input);
+  const valid = validate(input);
+  data = { ...valid, companies: valid.companies.map(withReturns) };
   fields.status.textContent = data.asOf + ' 기준 스냅샷 · ' + data.companies.length + '개 기업 · 자동 갱신 미연결';
   options(fields.sector,'전체 섹터',data.sectors);
   options(fields.country,'전체 국가',[...new Set(data.companies.map(row => row.country))].sort((a,b) => a.localeCompare(b,'ko')));
