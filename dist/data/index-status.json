@@ -1,1 +1,1 @@
-{"status": "api_limited", "openapi_mode": true, "as_of": "2026-12-01", "price_as_of": null, "message": "가격은 KRX OpenAPI, 세부 수급은 등록된 PC의 키움 REST에서 별도 갱신합니다. 수급 2026-12-01 / 가격 None. 실행기 대기·실패는 수집 상태 진단을 확인하세요.", "checked_at": "2026-12-03T09:43:31.744338+09:00", "web_login": false}
+{"status": "success", "as_of": "2026-12-02", "last_success_at": "2026-12-03T09:46:37.472486+09:00", "price_as_of": "2026-12-01", "message": "키움 수급 갱신 · KRX 주가 기준일 별도", "web_login": false, "openapi_mode": false}
