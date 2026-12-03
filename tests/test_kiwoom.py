@@ -21,13 +21,13 @@ class TestPublication(unittest.TestCase):
         import kiwoom_flow as m
         with tempfile.TemporaryDirectory() as tmp:
             root=pathlib.Path(tmp);data=root/'dist/data';data.mkdir(parents=True)
-            old={'schema_version':2,'meta':{'as_of':'2026-11-05'},'rows':[{'date':'2026-11-05','code':'005930','foreign':100,'pension':1}]}
+            old={'schema_version':2,'meta':{'as_of':'2026-11-05'},'rows':[{'date':'2026-11-05','code':'005930','close':100,'foreign':100,'pension':1}]}
             (data/'index-market.json').write_text(json.dumps(old));before=(data/'index-market.json').read_bytes()
             (data/'index-price-history.json').write_text(json.dumps({'meta':{'as_of':'2026-11-06'},'benchmarks':[],'stocks':{}}))
             client=self.client if hasattr(self,'client') else Client()
             client.authenticate=lambda:None
             client.flows=lambda *a:{'2026-11-06':{'foreign':1},'2026-11-05':{'foreign':1}}
-            with patch.object(m,'Client',return_value=client),patch.object(m,'validate'):self.assertEqual(m.run(root),1)
+            with patch.object(m,'Client',return_value=client),patch.object(m,'validate'),patch.dict(m.os.environ,{'KIWOOM_TARGET_DATE':'20261106'}):self.assertEqual(m.run(root),1)
             self.assertEqual((data/'index-market.json').read_bytes(),before)
             state=json.loads((data/'kiwoom-status.json').read_text());self.assertEqual(state['status'],'failed');self.assertIn('overlap mismatch',state['message'])
 
@@ -86,3 +86,50 @@ class TestTransientProviderFailure(unittest.TestCase):
         c._post=Mock(side_effect=APIError('8050'))
         with self.assertRaises(APIError):c.post('/oauth2/token',{})
         self.assertEqual(c._post.call_count,1)
+
+class TestIndependentPublication(unittest.TestCase):
+    def test_publish_flow_while_price_lags_then_fill_prices_without_duplicate(self):
+        import json,tempfile
+        from unittest.mock import Mock,patch
+        import kiwoom_flow as m
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);data=root/'dist/data';data.mkdir(parents=True)
+            (root/'scripts').symlink_to(m.ROOT/'scripts',target_is_directory=True)
+            a,b='2026-11-05','2026-11-06'
+            row=dict(date=a,code='005930',name='삼성전자',sector='반도체',close=100,volume=50,benchmark=100,marketcap=10,turnover=3,foreign=7,pension=4)
+            meta=dict(as_of=a,trading_dates=[a],unit='KRW_100M',price_basis='raw',dividend_adjusted=False,source='fixture',benchmark_name='KOSPI',data_kind='real',status='unknown',fetched_at=a+'T00:00:00Z')
+            for filename in ('index-market.json','market.json'):
+                (data/filename).write_text(json.dumps(dict(schema_version=2,meta=meta,rows=[row])))
+            history=data/'index-price-history.json'
+            def prices(as_of):
+                dates=[a] if as_of==a else [a,b]
+                history.write_text(json.dumps(dict(meta=dict(as_of=as_of),benchmarks=[[d,100] for d in dates],stocks={'005930':[[d,100,50] for d in dates]})))
+            c=Mock(calls=0,cache_hits=0)
+            c.flows.return_value={a:dict(foreign=7,pension=4),b:dict(foreign=8,pension=5)}
+            krx=Mock()
+            krx.get.side_effect=lambda market,date: [dict(ISU_CD='005930',MKTCAP=1000000000,ACC_TRDVAL=300000000)] if market=='stocks' else []
+            with patch.object(m,'Client',return_value=c),patch.object(m,'KRXClient',return_value=krx),patch.dict(m.os.environ,{'KIWOOM_TARGET_DATE':'20261106'}):
+                prices(a)
+                self.assertTrue(m.refresh_needed(data,'20261106'))
+                self.assertEqual(m.run(root),0)
+                result=m.read(data/'index-market.json')
+                self.assertEqual(result['meta']['as_of'],b)
+                self.assertEqual(result['meta']['price_as_of'],a)
+                self.assertEqual(result['meta']['price_pending_from'],b)
+                self.assertEqual(result['rows'][-1]['foreign'],8)
+                self.assertIsNone(result['rows'][-1]['close'])
+                krx.get.assert_not_called()
+                self.assertFalse(m.refresh_needed(data,'20261106'))
+                prices(b)
+                self.assertTrue(m.refresh_needed(data,'20261106'))
+                self.assertEqual(m.run(root),0)
+                result=m.read(data/'index-market.json')
+                self.assertEqual(result['meta']['price_as_of'],b)
+                self.assertNotIn('price_pending_from',result['meta'])
+                self.assertEqual([r['date'] for r in result['rows']],[a,b])
+                self.assertEqual(result['rows'][-1]['close'],100)
+                self.assertFalse(m.refresh_needed(data,'20261106'))
+                before=(data/'index-market.json').read_bytes()
+                c.flows.return_value={a:dict(foreign=7,pension=4)}
+                self.assertEqual(m.run(root),1)
+                self.assertEqual((data/'index-market.json').read_bytes(),before)

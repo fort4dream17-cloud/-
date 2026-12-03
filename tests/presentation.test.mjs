@@ -34,3 +34,11 @@ test('long and short flow regimes do not claim an unobserved turning date',()=>{
 test('60-session rankings exclude a known short listing history',()=>{let m={last:{code:'0220W0'},flow60Sessions:41,actors:{foreign:{60:{amount:-100,cap:-10,turnover:-5}}}};assert.deepEqual(longFlowRanking([m],'foreign','sell'),[])});
 
 test('reported ratios older than a year are not shown as current data',()=>{const r={code:'329180',corp_code:'01390344',reporter:'국민연금공단',ownership_pct:8.02,published_at:'2024-09-08',rcept_no:'20240908000302',source_url:'https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240908000302',verification:'opendart_api',ratio_type:'stock_etc_reported'};assert.equal(verifiedDisclosure([r],r.code,'2026-10-23'),null)});
+
+test('price chart ends at the last priced session when Kiwoom flows are newer',()=>{
+ const a='2026-12-01',b='2026-12-02',code='005930';
+ const m={last:{code,date:b,close:null},rows:[{date:a,close:100,pension:1},{date:b,close:null,pension:2}]};
+ assert.deepEqual(priceHistoryRows(m,null).map(r=>r.date),[a]);
+ const h={meta:{as_of:b,price_basis:'raw'},benchmarks:[[a,100],[b,101]],stocks:{[code]:[[a,100,10],[b,101,10]]}};
+ assert.deepEqual(priceHistoryRows(m,h).map(r=>r.close),[100,101]);
+});

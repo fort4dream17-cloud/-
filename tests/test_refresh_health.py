@@ -22,3 +22,7 @@ class TestHealth(unittest.TestCase):
   runs=[{'status':'completed','conclusion':'success'}]
   self.assertEqual(m.diagnose('2026-11-20','2026-11-20',runs,datetime(2026,11,24,0,tzinfo=timezone.utc))['status'],'source_delayed')
   self.assertEqual(m.diagnose('2026-11-20','2026-11-20',runs,datetime(2026,11,22,0,tzinfo=timezone.utc))['status'],'current')
+
+ def test_flow_newer_than_price_is_not_a_flow_failure(self):
+  state=m.diagnose('2026-12-02','2026-12-01',[{'status':'completed','conclusion':'success'}],datetime(2026,12,2,22,tzinfo=timezone.utc))
+  self.assertEqual(state['status'],'price_delayed')

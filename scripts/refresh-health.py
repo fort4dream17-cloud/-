@@ -19,8 +19,10 @@ def diagnose(flow,price,runs,checked):
     local=checked.astimezone(ZoneInfo('Asia/Seoul'))
     expected=local.date()-timedelta(days=1 if local.hour<18 else 0)
     while expected.weekday()>4:expected-=timedelta(days=1)
-    if state=='current' and price<expected.isoformat():
-        state='source_delayed';message='가격·수급 기준일은 일치하지만 최근 평일('+expected.isoformat()+') 자료 미확보 · 휴장 또는 공급자 반영 지연 확인 필요'
+    if state=='current' and flow<expected.isoformat():
+        state='source_delayed';message='최근 평일('+expected.isoformat()+') 키움 수급 미확보 · 휴장 또는 공급자 지연 확인 필요'
+    elif state=='current' and price<expected.isoformat():
+        state='price_delayed';message='키움 수급 '+flow+'까지 갱신 · KRX 주가 '+price+'까지 확보'
     age=None
     try:age=max(0,round((checked-datetime.fromisoformat(latest['created_at'].replace('Z','+00:00'))).total_seconds()/60))
     except (KeyError,ValueError):pass
