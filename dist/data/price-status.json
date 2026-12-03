@@ -1,1 +1,1 @@
-{"status": "failed", "checked_at": "2026-12-03T09:43:31.425345+09:00", "web_login": false, "message": "idx/kospi_dd_trd 응답 미확인"}
+{"status": "failed", "as_of": "2026-12-01", "last_success_at": "2026-12-03T06:38:07.151084+09:00", "requested_as_of": "2026-12-02", "checked_at": "2026-12-03T09:58:01.843154+09:00", "web_login": false, "message": "sto/ksq_bydd_trd HTTP 404"}
