@@ -100,7 +100,9 @@ def run(root,client,end,probe=False):
             try:report['components'][label]=fn(root,client,end)
             except APIError as exc:report['components'][label]={'status':'failed','message':str(exc)}
         prices=report['components']['prices'];etfs=report['components'].get('etf_quotes',{})
-        if prices['status']=='failed':atomic(data/'price-status.json',{'status':'failed','checked_at':now().isoformat(),'web_login':False,'message':prices['message']})
+        if prices['status']=='failed':
+            saved_meta=read(data/'index-price-history.json').get('meta',{})
+            atomic(data/'price-status.json',{'status':'failed','as_of':saved_meta.get('as_of'),'last_success_at':saved_meta.get('fetched_at'),'requested_as_of':iso(end),'checked_at':now().isoformat(),'web_login':False,'message':prices['message']})
         message='OpenAPI 전용 · 웹 로그인 중지. 투자자별 세부 수급·외국인 지분율·지수 편입종목은 API 미제공으로 직전 관측일 유지.'
         for scope,file in [('index','index-status.json'),('legacy','status.json')]:
             past=read(data/('index-market.json' if scope=='index' else 'market.json'))

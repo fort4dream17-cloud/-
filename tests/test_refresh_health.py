@@ -26,3 +26,8 @@ class TestHealth(unittest.TestCase):
  def test_flow_newer_than_price_is_not_a_flow_failure(self):
   state=m.diagnose('2026-12-02','2026-12-01',[{'status':'completed','conclusion':'success'}],datetime(2026,12,2,22,tzinfo=timezone.utc))
   self.assertEqual(state['status'],'price_delayed')
+
+ def test_missing_price_is_not_reported_as_stale_flow(self):
+  state=m.diagnose('2026-12-02',None,[{'status':'completed','conclusion':'success'}],datetime(2026,12,3,0,tzinfo=timezone.utc))
+  self.assertEqual(state['status'],'price_delayed')
+  self.assertIn('2026-12-02',state['message'])

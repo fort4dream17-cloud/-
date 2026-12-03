@@ -32,6 +32,15 @@ class Client:
                               'different_keys_present':len(set(candidates.values()))>1}
         self.transport=transport;self.limit=limit;self.pause=pause;self.calls=0;self.errors={};self.memo={};self.counts={}
     def get(self,service,date):
+        for attempt in range(3):
+            try:return self._get(service,date)
+            except APIError as exc:
+                message=str(exc)
+                transient='응답 미확인' in message or any(('HTTP '+str(n)) in message for n in (500,502,503,504))
+                if not transient or attempt==2:raise
+                self.errors.pop(service,None)
+                time.sleep(2*(attempt+1))
+    def _get(self,service,date):
         if service not in SERVICES:raise APIError('허용되지 않은 API 서비스')
         if not re.fullmatch(r'\d{8}',date):raise APIError('기준일 형식 오류')
         if service in self.errors:raise APIError(self.errors[service])
