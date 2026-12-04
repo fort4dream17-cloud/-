@@ -1,1 +1,1 @@
-{"status": "disabled", "web_login": false, "checked_at": "2026-12-04T10:08:50.303139+09:00", "message": "KRX 웹 로그인 영구 중지. OpenAPI AUTH_KEY만 사용합니다.", "automatic_retry": false}
+{"status": "disabled", "web_login": false, "checked_at": "2026-12-04T19:40:00.463810+09:00", "message": "KRX 웹 로그인 영구 중지. OpenAPI AUTH_KEY만 사용합니다.", "automatic_retry": false}
