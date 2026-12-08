@@ -1,1 +1,1 @@
-{"status": "success", "requested_as_of": "2026-12-04", "freshness": "current", "message": "요청 기준일 자료 확보", "as_of": "2026-12-04", "updated_at": "2026-12-07T11:32:57.806184+09:00", "stock_count": 2772, "sessions": 330, "source": "KRX OpenAPI", "web_login": false}
+{"status": "success", "requested_as_of": "2026-12-07", "freshness": "current", "message": "요청 기준일 자료 확보", "as_of": "2026-12-07", "updated_at": "2026-12-08T09:44:18.523304+09:00", "stock_count": 2772, "sessions": 330, "source": "KRX OpenAPI", "web_login": false}
