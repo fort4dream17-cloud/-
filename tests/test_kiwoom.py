@@ -139,6 +139,14 @@ class TestIndependentPublication(unittest.TestCase):
                 self.assertEqual([r['date'] for r in result['rows']],[a,b])
                 self.assertEqual(result['rows'][-1]['close'],100)
                 self.assertFalse(m.refresh_needed(data,'20261106'))
+                c.flows.return_value={a:dict(foreign=70,pension=4),b:dict(foreign=8,pension=5)}
+                self.assertEqual(m.run(root),0)
+                revised=m.read(data/'index-market.json')
+                self.assertEqual(revised['rows'][0]['foreign'],7)
+                self.assertTrue(revised['rows'][0]['flow_revision_pending'])
+                self.assertEqual(revised['rows'][-1]['foreign'],8)
+                self.assertEqual(revised['meta']['flow_revision_pending_rows'],1)
+                self.assertGreater(json.loads((data/'kiwoom-status.json').read_text())['overlap_warning_count'],0)
                 before=(data/'index-market.json').read_bytes()
                 c.flows.return_value={a:dict(foreign=7,pension=4)}
                 self.assertEqual(m.run(root),1)

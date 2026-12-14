@@ -197,12 +197,21 @@ def run(root=ROOT):
                         r={**r,**quote_fields(code,r['date'],prices)}
                     if r['date'] in flows:
                         # Explicit unit consistency check against prior KRX values, allowing rounded million-KRW observations.
+                        mismatches=[]
                         for k in ['foreign','pension']:
                             a=r.get(k);b=flows[r['date']].get(k)
                             if a is not None and b is not None:
                                 overlap+=1
-                                if abs(a-b)>max(.05,abs(a)*.05):raise APIError('overlap mismatch '+code+' '+r['date']+' '+k)
-                        r={**r,**flows[r['date']],'flow_source':'Kiwoom REST ka10059'}
+                                if abs(a-b)>max(.05,abs(a)*.05):
+                                    mismatches.append({'actor':k,'stored':a,'received':b})
+                        if mismatches:
+                            if old['meta'].get('unit')!='KRW_100M':raise APIError('overlap mismatch with unverified stored unit '+code)
+                            state['overlap_warning_count']=state.get('overlap_warning_count',0)+1
+                            warnings=state.setdefault('overlap_warnings',[])
+                            if len(warnings)<30:warnings.append({'scope':filename,'code':code,'date':r['date'],'differences':mismatches,'action':'preserved_stored_observation'})
+                            r={**r,'flow_revision_pending':True}
+                        else:
+                            r={**r,**flows[r['date']],'flow_source':'Kiwoom REST ka10059','flow_revision_pending':False}
                     merged.append(r)
                 if backfill:dates=dates|{d for d in benchmark if baseline<=d<rows[0]['date']}
                 for d in sorted(dates):
@@ -215,6 +224,9 @@ def run(root=ROOT):
                 if count%25==0:print('Validated collection progress:',count,'stocks; cache hits:',client.cache_hits,flush=True)
             meta={**old['meta'],'as_of':target,'fetched_at':now().isoformat(),'source':'KRX OpenAPI prices + Kiwoom REST investor flows (KRX market)','status':'unknown','price_basis':'raw','dividend_adjusted':False,'trading_dates':sorted(set(old['meta']['trading_dates'])|{d for d in benchmark if (baseline if backfill else old['meta']['trading_dates'][0])<=d<=target}),'notes':['수급: 키움 REST ka10059, KRX 시장 기준. 백만원을 억원으로 변환; 화면은 십억원.','최근 수급은 확정 여부 미확인. 연기금등은 국민연금 단독이 아님.','외국인 보유율 신규 자료 미확보. ETF 체결액으로 해석하지 않음.']}
             meta['trading_dates']=sorted(set(meta['trading_dates'])|{r['date'] for r in merged})
+            revision_count=sum(bool(r.get('flow_revision_pending')) for r in merged)
+            meta['flow_revision_pending_rows']=revision_count
+            if revision_count:meta['notes'].append('과거 수급 재조회 값 불일치 '+str(revision_count)+'행: 기존 값 유지, 정정 여부 검토 필요.')
             meta['price_as_of']=min(target,price_as_of)
             pending=min((r['date'] for r in merged if r.get('close') is None),default=None)
             if pending:meta['price_pending_from']=pending
