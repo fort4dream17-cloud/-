@@ -62,8 +62,10 @@ class Client:
             if exc.code in (401,403):safe+=' · API 키 유효기간·서비스별 이용승인 확인 필요'
             self.errors[service]=safe;raise APIError(safe) from None
         except APIError:raise
-        except Exception:
-            safe=SERVICES[service]+' 응답 미확인';self.errors[service]=safe;raise APIError(safe) from None
+        except Exception as exc:
+            reason=type(exc).__name__
+            if isinstance(exc,urllib.error.URLError):reason+=' / '+type(exc.reason).__name__
+            safe=SERVICES[service]+' 응답 미확인 ('+reason+')';self.errors[service]=safe;raise APIError(safe) from None
         finally:
             if not self.transport:time.sleep(self.pause)
         rows=payload.get('OutBlock_1') if isinstance(payload,dict) else None

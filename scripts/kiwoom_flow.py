@@ -3,7 +3,7 @@ import json,os,pathlib,time,subprocess,sys,tempfile,re,math
 from datetime import datetime
 from collect import atomic,now,collection_end
 from flow_storage import read_flow,write_flow
-from krx_openapi import Client as KRXClient, code as krx_code
+from krx_openapi import Client as KRXClient, APIError as KRXAPIError, code as krx_code
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 FIELDS=dict(personal='ind_invsr',foreign='frgnr_invsr',institution='orgn',financial='fnnc_invt',insurance='insrnc',trust='invtrt',other_institution='etc_fnnc',bank='bank',pension='penfnd_etc',private='samo_fund',government='natn',corporation='etc_corp',other_foreign='natfor')
 def number(x):
@@ -145,7 +145,7 @@ def run(root=ROOT):
         target=datetime.strptime(end,'%Y%m%d').date().isoformat()
         state.update(requested_as_of=target,price_as_of=price_as_of)
         benchmark=dict(history['benchmarks']);krx=KRXClient();quotes={}
-        def quote_fields(code,d,prices):
+        def fetch_quote_fields(code,d,prices):
             if d>price_as_of:
                 return dict(close=None,volume=None,benchmark=None,turnover=None,marketcap=None)
             q=prices.get(d)
@@ -155,7 +155,19 @@ def run(root=ROOT):
                 quotes[d]={krx_code(r['ISU_CD']):r for r in rows}
             qr=quotes[d].get(code,{});cap=number(qr.get('MKTCAP'));turnover=number(qr.get('ACC_TRDVAL'))
             if cap is None or cap<=0 or turnover is None or turnover<0:raise APIError('missing market cap/turnover '+code+' '+d)
-            return dict(close=q[0],volume=q[1],benchmark=benchmark[d],turnover=turnover/1e8,marketcap=cap/1e8)
+            return dict(close=q[0],volume=q[1],benchmark=benchmark[d],turnover=turnover/1e8,marketcap=cap/1e8,quote_pending=False)
+        failed_quote_dates={}
+        def quote_fields(code,d,prices):
+            try:
+                if d in failed_quote_dates:raise KRXAPIError(failed_quote_dates[d])
+                return fetch_quote_fields(code,d,prices)
+            except (KRXAPIError,APIError) as exc:
+                if isinstance(exc,KRXAPIError):failed_quote_dates[d]=str(exc)
+                state['price_enrichment_status']='partial'
+                warnings=state.setdefault('price_errors',[])
+                item={'code':code,'date':d,'message':str(exc)[:300]}
+                if len(warnings)<20 and item not in warnings:warnings.append(item)
+                return dict(close=None,volume=None,benchmark=None,turnover=None,marketcap=None,quote_pending=True)
         boundary=target[:4]+'-01-01'
         baseline=max((d for d in benchmark if d<boundary),default=boundary)
         if backfill and baseline==boundary:raise APIError('YTD baseline price history missing')
@@ -223,7 +235,7 @@ def run(root=ROOT):
             atomic(data/('index-status.json' if filename.startswith('index-') else 'status.json'),{'status':'success','as_of':target,'last_success_at':now().isoformat(),'price_as_of':min(target,price_as_of),'message':'키움 수급 갱신 · KRX 주가 기준일 별도','web_login':False,'openapi_mode':False})
         state.update(status='success',as_of=target,processed_count=count,overlap_checks=overlap)
     except Exception as e:
-        state.update(status='failed',message=str(e)[:400] if isinstance(e,APIError) else 'validation/processing failure: '+type(e).__name__)
+        state.update(status='failed',message=str(e)[:400] if isinstance(e,(APIError,KRXAPIError)) else 'validation/processing failure: '+type(e).__name__)
     state['request_count']=client.calls;state['cache_hits']=client.cache_hits;atomic(data/'kiwoom-status.json',state);print(json.dumps(state,ensure_ascii=False));return 0 if state['status']=='success' else 1
 if __name__=='__main__':
     if sys.argv[1:]==['--check']:
