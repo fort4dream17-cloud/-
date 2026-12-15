@@ -22,7 +22,7 @@ def diagnose(flow,price,runs,checked):
     if state=='current' and flow<expected.isoformat():
         state='source_delayed';message='최근 평일('+expected.isoformat()+') 키움 수급 미확보 · 휴장 또는 공급자 지연 확인 필요'
     elif state=='current' and (not price or price<expected.isoformat()):
-        state='price_delayed';message='키움 수급 '+flow+'까지 갱신 · KRX 주가 '+(price or '미확보')+' · 주가 지연/조회 실패 확인 필요'
+        state='price_delayed';message='키움 수급 '+flow+'까지 갱신 · 주가 '+(price or '미확보')+' · 주가 지연/조회 실패 확인 필요'
     age=None
     try:age=max(0,round((checked-datetime.fromisoformat(latest['created_at'].replace('Z','+00:00'))).total_seconds()/60))
     except (KeyError,ValueError):pass
