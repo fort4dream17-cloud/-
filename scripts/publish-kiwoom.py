@@ -1,7 +1,7 @@
 """Publish validated flow files from a fresh worktree, independent of runner rebase state."""
 import json,pathlib,shutil,subprocess,tempfile,time
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-FILES=['index-market.json','market.json','index-status.json','status.json','kiwoom-status.json','runner-autostart.json']
+FILES=['index-market.json','market.json','index-status.json','status.json','kiwoom-status.json','runner-autostart.json','index-price-history.json','price-status.json','kiwoom-price-quotes.json']
 def asof(raw):
     try:
         d=json.loads(raw);return d.get('meta',{}).get('as_of') or d.get('as_of') or ''
@@ -22,7 +22,9 @@ def main():
                 for f in ['index-market.json','market.json']:
                     if asof((work/'dist/data'/f).read_bytes())>asof(saved[f]):
                         raise ValueError('Remote flow is newer; refusing stale publication')
-                for f,raw in saved.items():(work/'dist/data'/f).write_bytes(raw)
+                for f,raw in saved.items():
+                    if f in ('index-price-history.json','price-status.json','kiwoom-price-quotes.json') and (work/'dist/data'/f).exists() and asof((work/'dist/data'/f).read_bytes())>asof(raw):continue
+                    (work/'dist/data'/f).write_bytes(raw)
                 git('add',*['dist/data/'+f for f in saved],cwd=work)
                 delta=git('diff','--cached','--quiet',cwd=work,check=False).returncode
                 if delta==0:print('Validated flows already published');return

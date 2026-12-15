@@ -35,6 +35,8 @@ def refresh_prices(root,client,end):
         if rows:
             kospi_close(rows);latest=d;break
     if latest is None:raise APIError('최근 KOSPI 관측일 미확보')
+    if old.get('meta',{}).get('as_of','')>=iso(latest) and old.get('meta',{}).get('source','').startswith('Kiwoom'):
+        return {'status':'preserved_primary','as_of':old['meta']['as_of'],'source':'Kiwoom REST','message':'키움 최신 가격 보존 · KRX 비교 관측일 '+iso(latest)}
     current=quotes_day(client,latest)
     if not current:raise APIError('최근 주식 시세 미확보')
     stamp=now().isoformat()
@@ -100,6 +102,8 @@ def run(root,client,end,probe=False):
             try:report['components'][label]=fn(root,client,end)
             except APIError as exc:report['components'][label]={'status':'failed','message':str(exc)}
         prices=report['components']['prices'];etfs=report['components'].get('etf_quotes',{})
+        if prices['status']=='failed' and read(data/'index-price-history.json').get('meta',{}).get('source','').startswith('Kiwoom'):
+            prices={'status':'preserved_primary','as_of':read(data/'index-price-history.json')['meta']['as_of']}
         if prices['status']=='failed':
             saved_meta=read(data/'index-price-history.json').get('meta',{})
             atomic(data/'price-status.json',{'status':'failed','as_of':saved_meta.get('as_of'),'last_success_at':saved_meta.get('fetched_at'),'requested_as_of':iso(end),'checked_at':now().isoformat(),'web_login':False,'message':prices['message']})
@@ -109,7 +113,7 @@ def run(root,client,end,probe=False):
             flow_meta=past.get('meta',{});flow_date=flow_meta.get('as_of')
             flow_message=message
             if 'Kiwoom' in flow_meta.get('source',''):
-                flow_message='가격은 KRX OpenAPI, 세부 수급은 등록된 PC의 키움 REST에서 별도 갱신합니다. 수급 '+str(flow_date)+' / 가격 '+str(prices.get('as_of'))+'. 실행기 대기·실패는 수집 상태 진단을 확인하세요.'
+                flow_message='가격·수급은 키움 REST 우선, KRX 가격 이력은 보조로 보존합니다. 수급 '+str(flow_date)+' / 가격 '+str(prices.get('as_of'))+'. 실행기 대기·실패는 수집 상태 진단을 확인하세요.'
             atomic(data/file,{'status':'api_limited','openapi_mode':True,'as_of':flow_date,'price_as_of':prices.get('as_of'),'message':flow_message,'checked_at':now().isoformat(),'web_login':False})
         if paused:
             saved=read(data/'etf-status.json',{})

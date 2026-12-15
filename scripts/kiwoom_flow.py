@@ -40,12 +40,12 @@ class Client:
             try:return self._post(path,body,headers)
             except APIError as e:
                 transient='1631' in str(e) or any(('"http_status": '+str(code)) in str(e) for code in (500,502,503,504))
-                if path!='/api/dostk/stkinfo' or not transient or attempt==2:raise
+                if path not in ('/api/dostk/stkinfo','/api/dostk/chart') or not transient or attempt==2:raise
                 time.sleep(2*(attempt+1))
     def _post(self,path,body,headers=None):
-        if path not in ('/oauth2/token','/api/dostk/stkinfo'):raise APIError('endpoint not allowed')
+        if path not in ('/oauth2/token','/api/dostk/stkinfo','/api/dostk/chart'):raise APIError('endpoint not allowed')
         if self.calls>=2500:raise APIError('request budget exceeded')
-        self.calls+=1;time.sleep(.3)
+        self.calls+=1;time.sleep(.4)
         # curl works with the provider gateway; urllib was rejected with HTML 400.
         # Credentials and bearer headers travel over stdin, never process arguments/logs.
         config='url = '+json.dumps('https://api.kiwoom.com'+path)+'\nrequest = "POST"\n'
@@ -128,7 +128,7 @@ def refresh_needed(data, end, manual=False):
     for filename in ('index-market.json','market.json'):
         # Only metadata is needed for deciding whether to call the API.
         meta=json.loads((data/filename).read_text(encoding='utf-8'))['meta']
-        if meta.get('as_of','')<target or (meta.get('price_pending_from') and meta['price_pending_from']<=price):
+        if (os.environ.get('KIWOOM_PRICE_ENABLED')=='1' and (read(data/'price-status.json').get('as_of','')<target or not read(data/'price-status.json').get('source','').startswith('Kiwoom'))) or meta.get('as_of','')<target or (meta.get('price_pending_from') and meta['price_pending_from']<=price):
             return True
     return False
 
@@ -144,8 +144,22 @@ def run(root=ROOT):
         end=price_as_of.replace('-','') if backfill else collection_end(now(),os.environ.get('KIWOOM_TARGET_DATE'))
         target=datetime.strptime(end,'%Y%m%d').date().isoformat()
         state.update(requested_as_of=target,price_as_of=price_as_of)
+        kiwoom_quotes={}
+        if os.environ.get('KIWOOM_PRICE_ENABLED')=='1':
+            try:
+                from kiwoom_prices import refresh as refresh_kiwoom_prices
+                kiwoom_quotes=refresh_kiwoom_prices(root,client,target)
+                history=read(data/'index-price-history.json');price_as_of=history['meta']['as_of']
+                state['price_status']='success';state['price_as_of']=price_as_of
+            except Exception as exc:
+                state['price_status']='failed';state['price_message']=str(exc)[:300]
+                if (data/'kiwoom-price-quotes.json').exists():kiwoom_quotes=read(data/'kiwoom-price-quotes.json').get('stocks',{})
         benchmark=dict(history['benchmarks']);krx=KRXClient();quotes={}
         def fetch_quote_fields(code,d,prices):
+            if d in kiwoom_quotes.get(code,{}) and d in benchmark:
+                q=kiwoom_quotes[code][d]
+                return dict(close=q['close'],volume=q['volume'],benchmark=benchmark[d],turnover=q['turnover']/1e8,marketcap=None,price_source='Kiwoom REST ka10081',quote_pending=False)
+
             if d>price_as_of:
                 return dict(close=None,volume=None,benchmark=None,turnover=None,marketcap=None)
             q=prices.get(d)
@@ -222,7 +236,7 @@ def run(root=ROOT):
                     merged.append({'date':d,'code':code,'name':rows[0]['name'],'sector':rows[0]['sector'],'foreign_ownership':None,'flow_source':'Kiwoom REST ka10059',**quote_fields(code,d,prices),**f})
                 count+=1
                 if count%25==0:print('Validated collection progress:',count,'stocks; cache hits:',client.cache_hits,flush=True)
-            meta={**old['meta'],'as_of':target,'fetched_at':now().isoformat(),'source':'KRX OpenAPI prices + Kiwoom REST investor flows (KRX market)','status':'unknown','price_basis':'raw','dividend_adjusted':False,'trading_dates':sorted(set(old['meta']['trading_dates'])|{d for d in benchmark if (baseline if backfill else old['meta']['trading_dates'][0])<=d<=target}),'notes':['수급: 키움 REST ka10059, KRX 시장 기준. 백만원을 억원으로 변환; 화면은 십억원.','최근 수급은 확정 여부 미확인. 연기금등은 국민연금 단독이 아님.','외국인 보유율 신규 자료 미확보. ETF 체결액으로 해석하지 않음.']}
+            meta={**old['meta'],'as_of':target,'fetched_at':now().isoformat(),'source':('Kiwoom REST prices + investor flows (KRX market) · 기존 KRX 이력 보존' if kiwoom_quotes else 'KRX OpenAPI prices + Kiwoom REST investor flows (KRX market)'),'status':'unknown','price_basis':'raw','dividend_adjusted':False,'trading_dates':sorted(set(old['meta']['trading_dates'])|{d for d in benchmark if (baseline if backfill else old['meta']['trading_dates'][0])<=d<=target}),'notes':['수급: 키움 REST ka10059, KRX 시장 기준. 백만원을 억원으로 변환; 화면은 십억원.','최근 수급은 확정 여부 미확인. 연기금등은 국민연금 단독이 아님.','외국인 보유율 신규 자료 미확보. ETF 체결액으로 해석하지 않음.']}
             meta['trading_dates']=sorted(set(meta['trading_dates'])|{r['date'] for r in merged})
             revision_count=sum(bool(r.get('flow_revision_pending')) for r in merged)
             meta['flow_revision_pending_rows']=revision_count
@@ -244,7 +258,7 @@ def run(root=ROOT):
             state['validated_scopes']=[name for name,_ in prepared]
         for filename,result in prepared:
             write_flow(data/filename,result)
-            atomic(data/('index-status.json' if filename.startswith('index-') else 'status.json'),{'status':'success','as_of':target,'last_success_at':now().isoformat(),'price_as_of':min(target,price_as_of),'message':'키움 수급 갱신 · KRX 주가 기준일 별도','web_login':False,'openapi_mode':False})
+            atomic(data/('index-status.json' if filename.startswith('index-') else 'status.json'),{'status':'success','as_of':target,'last_success_at':now().isoformat(),'price_as_of':min(target,price_as_of),'message':'키움 수급 갱신 · 주가 기준일 별도','web_login':False,'openapi_mode':False})
         state.update(status='success',as_of=target,processed_count=count,overlap_checks=overlap)
     except Exception as e:
         state.update(status='failed',message=str(e)[:400] if isinstance(e,(APIError,KRXAPIError)) else 'validation/processing failure: '+type(e).__name__)
