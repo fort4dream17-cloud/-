@@ -1,1 +1,1 @@
-{"status": "success", "requested_as_of": "2026-12-14", "freshness": "current", "message": "요청 기준일 자료 확보", "as_of": "2026-12-14", "updated_at": "2026-12-15T13:06:29.165814+09:00", "stock_count": 2771, "sessions": 330, "source": "KRX OpenAPI", "web_login": false}
+{"status": "success", "as_of": "2026-12-14", "requested_as_of": "2026-12-14", "freshness": "current", "updated_at": "2026-12-15T13:11:55.976828+09:00", "stock_count": 352, "sessions": 330, "source": "Kiwoom REST ka10081 + ka20006", "web_login": false, "message": "커버리지 주가·거래대금 갱신 · 과거 시총 미확보 시 N/A"}
