@@ -42,3 +42,16 @@ test('price chart ends at the last priced session when Kiwoom flows are newer',(
  const h={meta:{as_of:b,price_basis:'raw'},benchmarks:[[a,100],[b,101]],stocks:{[code]:[[a,100,10],[b,101,10]]}};
  assert.deepEqual(priceHistoryRows(m,h).map(r=>r.close),[100,101]);
 });
+
+test('missing latest cap keeps amount ranking and displays dated prior cap without using future values',async()=>{
+ const {latestCapitalization,restoreSameDateCaps,availableRankingMetric}=await import('../dist/presentation.js');
+ const last={code:'005930',date:'2026-12-15',marketcap:null};
+ const m={last,rows:[{...last,date:'2026-12-11',marketcap:10},last],actors:{foreign:{60:{amount:100,cap:null}},pension:{60:{amount:-20,cap:null}}}};
+ const qs={meta:{unit:'KRW',web_login:false,source:'KRX'},stocks:{'005930':{code:'005930',date:'2026-12-14',marketcap:2e9}}};
+ assert.deepEqual(latestCapitalization(m,qs),{amount:20,date:'2026-12-14',source:'KRX'});
+ assert.equal(availableRankingMetric([m],'cap'),'amount');
+ assert.equal(longFlowRanking([m],'foreign','buy','amount').length,1);
+ let ds={meta:{data_kind:'real'},rows:[last]};restoreSameDateCaps(ds,qs);assert.equal(last.marketcap,null);
+ qs.stocks['005930'].date='2026-12-15';restoreSameDateCaps(ds,qs);assert.equal(last.marketcap,20);
+ qs.stocks['005930'].date='2026-12-16';last.marketcap=null;assert.equal(latestCapitalization(m,qs).date,'2026-12-11');
+});

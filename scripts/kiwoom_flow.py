@@ -155,10 +155,13 @@ def run(root=ROOT):
                 state['price_status']='failed';state['price_message']=str(exc)[:300]
                 if (data/'kiwoom-price-quotes.json').exists():kiwoom_quotes=read(data/'kiwoom-price-quotes.json').get('stocks',{})
         benchmark=dict(history['benchmarks']);krx=KRXClient();quotes={}
+        cap_quotes=read(data/'openapi-quotes.json').get('stocks',{}) if (data/'openapi-quotes.json').exists() else {}
         def fetch_quote_fields(code,d,prices):
             if d in kiwoom_quotes.get(code,{}) and d in benchmark:
                 q=kiwoom_quotes[code][d]
-                return dict(close=q['close'],volume=q['volume'],benchmark=benchmark[d],turnover=q['turnover']/1e8,marketcap=None,price_source='Kiwoom REST ka10081',quote_pending=False)
+                cap_quote=cap_quotes.get(code,{})
+                cap=number(cap_quote.get('marketcap')) if cap_quote.get('date')==d else None
+                return dict(close=q['close'],volume=q['volume'],benchmark=benchmark[d],turnover=q['turnover']/1e8,marketcap=cap/1e8 if cap is not None and cap>0 else None,price_source='Kiwoom REST ka10081',quote_pending=False)
 
             if d>price_as_of:
                 return dict(close=None,volume=None,benchmark=None,turnover=None,marketcap=None)
@@ -207,7 +210,7 @@ def run(root=ROOT):
                 if expected_dates is None:expected_dates=dates
                 if dates!=expected_dates:raise APIError('inconsistent flow dates for '+code)
                 for r in rows:
-                    if r.get('close') is None and r['date']<=price_as_of:
+                    if (r.get('close') is None or (r.get('marketcap') is None and cap_quotes.get(code,{}).get('date')==r['date'])) and r['date']<=price_as_of:
                         r={**r,**quote_fields(code,r['date'],prices)}
                     if r['date'] in flows:
                         # Explicit unit consistency check against prior KRX values, allowing rounded million-KRW observations.

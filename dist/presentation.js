@@ -28,3 +28,17 @@ export function observedFlowWindow(dataset,n=60){
  const dates=[...new Set((dataset.rows||[]).map(r=>r.date).filter(d=>d<=dataset.meta.as_of))].sort().slice(-n);
  return dates.length?{from:dates[0],to:dates.at(-1),sessions:dates.length,complete:dates.length===n}:null;
 }
+
+// Display the latest verified cap, with its own date; never use it as today's denominator.
+export function latestCapitalization(m,quotes){
+ let candidates=m.rows.filter(r=>finite(r.marketcap)&&r.marketcap>0&&r.date<=m.last.date).map(r=>({amount:r.marketcap,date:r.date,source:'수급 원자료'}));
+ const q=quotes?.meta?.unit==='KRW'&&quotes.meta.web_login===false?quotes.stocks?.[m.last.code]:null;
+ if(q&&q.code===m.last.code&&q.date<=m.last.date&&finite(q.marketcap)&&q.marketcap>0)candidates.push({amount:q.marketcap/1e8,date:q.date,source:quotes.meta.source||'KRX OpenAPI'});
+ return candidates.sort((a,b)=>b.date.localeCompare(a.date))[0]||null;
+}
+export function restoreSameDateCaps(data,quotes){
+ if(data.meta.data_kind!=='real'||quotes?.meta?.unit!=='KRW'||quotes.meta.web_login!==false)return data;
+ for(const r of data.rows){const q=quotes.stocks?.[r.code];if(r.marketcap===null&&q?.code===r.code&&q.date===r.date&&finite(q.marketcap)&&q.marketcap>0){r.marketcap=q.marketcap/1e8;r.marketcap_source=quotes.meta.source;r.marketcap_date=q.date;}}
+ return data;
+}
+export function availableRankingMetric(items,metric){return metric==='cap'&&items.length&&items.every(m=>!finite(m.actors.foreign[60].cap)&&!finite(m.actors.pension[60].cap))?'amount':metric;}
