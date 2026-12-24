@@ -55,3 +55,8 @@ test('missing latest cap keeps amount ranking and displays dated prior cap witho
  qs.stocks['005930'].date='2026-12-15';restoreSameDateCaps(ds,qs);assert.equal(last.marketcap,20);
  qs.stocks['005930'].date='2026-12-16';last.marketcap=null;assert.equal(latestCapitalization(m,qs).date,'2026-12-11');
 });
+
+test('rolling intensity uses sums of five observed sessions and propagates missing amounts',async()=>{
+ const {rollingFlowIntensity}=await import('../dist/presentation.js');let a=Array.from({length:7},()=>({foreign:10,turnover:100}));
+ assert.deepEqual(rollingFlowIntensity(a,'foreign'),[null,null,null,null,10,10,10]);a[3].foreign=null;assert.equal(rollingFlowIntensity(a,'foreign')[6],null);
+});

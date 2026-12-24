@@ -30,3 +30,5 @@ main{max-width:1500px}.detail{max-width:1160px;margin-left:auto;margin-right:aut
 #etfQuoteChart{height:280px;max-width:900px}
 .etf-pressure{margin:18px 0;border:1px solid #dce4ef;border-radius:8px;padding:12px}
 .etf-pressure>summary{cursor:pointer;font-weight:600;color:#475569}
+
+.cards{grid-template-columns:repeat(5,minmax(0,1fr))}.ownership-value{display:block}

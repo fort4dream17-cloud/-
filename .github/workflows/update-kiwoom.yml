@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [".github/workflows/update-kiwoom.yml", "scripts/publish-kiwoom.py", "scripts/kiwoom_flow.py", "scripts/kiwoom_prices.py"]
+    paths: [".github/workflows/update-kiwoom.yml", "scripts/publish-kiwoom.py", "scripts/kiwoom_flow.py", "scripts/kiwoom_prices.py", "scripts/kiwoom_fundamentals.py"]
   # Independent of KRX. Try after close, then retry stale sessions in the morning.
   schedule:
     - cron: '45 11-14 * * 1-5'
@@ -23,7 +23,9 @@ jobs:
     env:
       PYTHONUTF8: "1"
       KIWOOM_PRICE_ENABLED: "1"
-    timeout-minutes: 25
+      KIWOOM_FUNDAMENTALS_ENABLED: "1"
+      FLOW_BACKFILL_1Y: "1"
+    timeout-minutes: 60
     steps:
       - name: Prepare portable Git without changing PC settings
         shell: python

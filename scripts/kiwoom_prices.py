@@ -1,7 +1,7 @@
 """KRX-market daily prices via the existing read-only Kiwoom client.
 Raw closes are kept separate from adjusted prices; no historical cap estimates.
 """
-import json,math
+import json,math,os
 from datetime import datetime
 from collect import atomic,now
 
@@ -36,6 +36,12 @@ def refresh(root,client,target):
     codes=sorted({r['code'] for ds in datasets for r in ds['rows']})
     missing=[r['date'] for ds in datasets for r in ds['rows'] if r.get('close') is None]
     start=min([history['meta']['as_of'],*missing]);end=target.replace('-','')
+    if os.environ.get('FLOW_BACKFILL_1Y')=='1':
+        end_date=datetime.fromisoformat(target)
+        try:boundary=end_date.replace(year=end_date.year-1).date().isoformat()
+        except ValueError:boundary=end_date.replace(year=end_date.year-1,day=28).date().isoformat()
+        baseline=max((d for d,v in history['benchmarks'] if d<=boundary),default=boundary)
+        if any(min(r['date'] for r in ds['rows'])>baseline for ds in datasets):start=min(start,baseline)
     raw=daily(client,'ka20006',{'inds_cd':'001','base_dt':end},'inds_dt_pole_qry',start,target)
     bench=dict(history['benchmarks'])
     for d,r in raw.items():

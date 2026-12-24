@@ -42,3 +42,6 @@ export function restoreSameDateCaps(data,quotes){
  return data;
 }
 export function availableRankingMetric(items,metric){return metric==='cap'&&items.length&&items.every(m=>!finite(m.actors.foreign[60].cap)&&!finite(m.actors.pension[60].cap))?'amount':metric;}
+
+export function rollingFlowIntensity(rows,key,n=5){return rows.map((_,i)=>{if(i<n-1)return null;const a=rows.slice(i-n+1,i+1);if(a.some(r=>!finite(r[key])||!finite(r.turnover)))return null;const t=a.reduce((s,r)=>s+r.turnover,0);return t>0?a.reduce((s,r)=>s+r[key],0)/t*100:null;});}
+export function snapshotFor(snapshots,code){const r=snapshots?.stocks?.[code];return r?.code===code?r:null;}

@@ -1,7 +1,7 @@
 """Publish validated flow files from a fresh worktree, independent of runner rebase state."""
 import json,pathlib,shutil,subprocess,tempfile,time
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-FILES=['index-market.json','market.json','index-status.json','status.json','kiwoom-status.json','runner-autostart.json','index-price-history.json','price-status.json','kiwoom-price-quotes.json']
+FILES=['index-market.json','market.json','index-status.json','status.json','kiwoom-status.json','runner-autostart.json','index-price-history.json','price-status.json','kiwoom-price-quotes.json','kiwoom-fundamentals.json']
 def asof(raw):
     try:
         d=json.loads(raw);return d.get('meta',{}).get('as_of') or d.get('as_of') or ''

@@ -45,3 +45,5 @@ test('an unrelated verified block trade does not establish passive flow',()=>{le
 test('explicit daily zero flows keep the cumulative curve continuous',()=>{let a=rows(6);a.forEach((r,i)=>r.trust=[0,0,2,0,-1,0][i]);assert.deepEqual(cumulative(a,'trust'),[0,0,2,2,1,1]);a[3].trust=null;assert.deepEqual(cumulative(a,'trust'),[0,0,2,null,null,null])});
 
 test('cumulative flow is carried only on confirmed zero-turnover zero-volume days',()=>{let a=rows(5);a.forEach(r=>r.trust=2);a[2].trust=null;a[2].turnover=0;a[2].volume=0;assert.deepEqual(cumulative(a,'trust'),[0,2,2,4,6]);a[2].volume=1;assert.deepEqual(cumulative(a,'trust'),[0,2,null,null,null])});
+
+test('zero cap threshold disables that filter without inventing cap ratios',()=>{let a=rows();a.forEach(r=>r.marketcap=null);let m=analyze(a,{minCap:0});assert.ok(m.signals.includes('B'));assert.equal(m.actors.pension[20].cap,null);assert.ok(!analyze(a,{minCap:.1}).signals.includes('B'));});

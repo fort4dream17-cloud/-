@@ -40,10 +40,10 @@ class Client:
             try:return self._post(path,body,headers)
             except APIError as e:
                 transient='1631' in str(e) or any(('"http_status": '+str(code)) in str(e) for code in (500,502,503,504))
-                if path not in ('/api/dostk/stkinfo','/api/dostk/chart') or not transient or attempt==2:raise
+                if path not in ('/api/dostk/stkinfo','/api/dostk/chart','/api/dostk/frgnistt') or not transient or attempt==2:raise
                 time.sleep(2*(attempt+1))
     def _post(self,path,body,headers=None):
-        if path not in ('/oauth2/token','/api/dostk/stkinfo','/api/dostk/chart'):raise APIError('endpoint not allowed')
+        if path not in ('/oauth2/token','/api/dostk/stkinfo','/api/dostk/chart','/api/dostk/frgnistt'):raise APIError('endpoint not allowed')
         if self.calls>=2500:raise APIError('request budget exceeded')
         self.calls+=1;time.sleep(.4)
         # curl works with the provider gateway; urllib was rejected with HTML 400.
@@ -124,6 +124,11 @@ def validate(root,result,filename):
 def refresh_needed(data, end, manual=False):
     if manual:return True
     target=datetime.strptime(end,'%Y%m%d').date().isoformat()
+    if os.environ.get('KIWOOM_FUNDAMENTALS_ENABLED')=='1':
+        snapshot=data/'kiwoom-fundamentals.json'
+        if not snapshot.exists():return True
+        meta=read(snapshot).get('meta',{})
+        if meta.get('as_of','')<now().date().isoformat() or (now().hour>=18 and datetime.fromisoformat(meta['fetched_at']).hour<18):return True
     price=read(data/'index-price-history.json')['meta']['as_of']
     for filename in ('index-market.json','market.json'):
         # Only metadata is needed for deciding whether to call the API.
@@ -139,6 +144,10 @@ def run(root=ROOT):
         if gate.exists() and read(gate).get('status')=='failed':
             raise APIError('Connection verification failed; automatic token retries paused. Run Verify Kiwoom REST connection after correcting the configuration.')
         client.authenticate();state['authentication']='success'
+        fundamentals={}
+        if os.environ.get('KIWOOM_FUNDAMENTALS_ENABLED')=='1':
+            from kiwoom_fundamentals import refresh as refresh_fundamentals
+            fundamentals=refresh_fundamentals(root,client)['stocks']
         history=read(data/'index-price-history.json');price_as_of=history['meta']['as_of']
         backfill=os.environ.get('FLOW_BACKFILL_YTD')=='1'
         end=price_as_of.replace('-','') if backfill else collection_end(now(),os.environ.get('KIWOOM_TARGET_DATE'))
@@ -188,6 +197,12 @@ def run(root=ROOT):
         boundary=target[:4]+'-01-01'
         baseline=max((d for d in benchmark if d<boundary),default=boundary)
         if backfill and baseline==boundary:raise APIError('YTD baseline price history missing')
+        if os.environ.get('FLOW_BACKFILL_1Y')=='1':
+            end_date=datetime.fromisoformat(target)
+            try:boundary=end_date.replace(year=end_date.year-1).date().isoformat()
+            except ValueError:boundary=end_date.replace(year=end_date.year-1,day=28).date().isoformat()
+            baseline=max((d for d in benchmark if d<=boundary),default=boundary)
+            backfill=any(min(r['date'] for r in read(data/f)['rows'])>baseline for f in ['index-market.json','market.json'])
         prepared=[];count=0;overlap=0
         for filename in ['index-market.json','market.json']:
             old=read(data/filename);bycode={}
@@ -239,6 +254,10 @@ def run(root=ROOT):
                     merged.append({'date':d,'code':code,'name':rows[0]['name'],'sector':rows[0]['sector'],'foreign_ownership':None,'flow_source':'Kiwoom REST ka10059',**quote_fields(code,d,prices),**f})
                 count+=1
                 if count%25==0:print('Validated collection progress:',count,'stocks; cache hits:',client.cache_hits,flush=True)
+            for r in merged:
+                snap=fundamentals.get(r['code'],{})
+                if snap.get('marketcap_date')==r['date'] and snap.get('marketcap',0)>0:r.update(marketcap=snap['marketcap'],marketcap_source=snap.get('marketcap_source'))
+                if snap.get('foreign_ownership_date')==r['date']:r.update(foreign_ownership=snap['foreign_ownership'],foreign_ownership_date=r['date'])
             meta={**old['meta'],'as_of':target,'fetched_at':now().isoformat(),'source':('Kiwoom REST prices + investor flows (KRX market) · 기존 KRX 이력 보존' if kiwoom_quotes else 'KRX OpenAPI prices + Kiwoom REST investor flows (KRX market)'),'status':'unknown','price_basis':'raw','dividend_adjusted':False,'trading_dates':sorted(set(old['meta']['trading_dates'])|{d for d in benchmark if (baseline if backfill else old['meta']['trading_dates'][0])<=d<=target}),'notes':['수급: 키움 REST ka10059, KRX 시장 기준. 백만원을 억원으로 변환; 화면은 십억원.','최근 수급은 확정 여부 미확인. 연기금등은 국민연금 단독이 아님.','외국인 보유율 신규 자료 미확보. ETF 체결액으로 해석하지 않음.']}
             meta['trading_dates']=sorted(set(meta['trading_dates'])|{r['date'] for r in merged})
             revision_count=sum(bool(r.get('flow_revision_pending')) for r in merged)
