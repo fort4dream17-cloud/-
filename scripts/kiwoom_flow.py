@@ -133,6 +133,11 @@ def refresh_needed(data, end, manual=False):
     for filename in ('index-market.json','market.json'):
         # Only metadata is needed for deciding whether to call the API.
         meta=json.loads((data/filename).read_text(encoding='utf-8'))['meta']
+        if os.environ.get('FLOW_BACKFILL_1Y')=='1':
+            end_date=datetime.fromisoformat(target)
+            try:boundary=end_date.replace(year=end_date.year-1).date().isoformat()
+            except ValueError:boundary=end_date.replace(year=end_date.year-1,day=28).date().isoformat()
+            if meta.get('trading_dates') and meta['trading_dates'][0]>boundary:return True
         if (os.environ.get('KIWOOM_PRICE_ENABLED')=='1' and (read(data/'price-status.json').get('as_of','')<target or not read(data/'price-status.json').get('source','').startswith('Kiwoom'))) or meta.get('as_of','')<target or (meta.get('price_pending_from') and meta['price_pending_from']<=price):
             return True
     return False
@@ -258,7 +263,7 @@ def run(root=ROOT):
                 snap=fundamentals.get(r['code'],{})
                 if snap.get('marketcap_date')==r['date'] and snap.get('marketcap',0)>0:r.update(marketcap=snap['marketcap'],marketcap_source=snap.get('marketcap_source'))
                 if snap.get('foreign_ownership_date')==r['date']:r.update(foreign_ownership=snap['foreign_ownership'],foreign_ownership_date=r['date'])
-            meta={**old['meta'],'as_of':target,'fetched_at':now().isoformat(),'source':('Kiwoom REST prices + investor flows (KRX market) · 기존 KRX 이력 보존' if kiwoom_quotes else 'KRX OpenAPI prices + Kiwoom REST investor flows (KRX market)'),'status':'unknown','price_basis':'raw','dividend_adjusted':False,'trading_dates':sorted(set(old['meta']['trading_dates'])|{d for d in benchmark if (baseline if backfill else old['meta']['trading_dates'][0])<=d<=target}),'notes':['수급: 키움 REST ka10059, KRX 시장 기준. 백만원을 억원으로 변환; 화면은 십억원.','최근 수급은 확정 여부 미확인. 연기금등은 국민연금 단독이 아님.','외국인 보유율 신규 자료 미확보. ETF 체결액으로 해석하지 않음.']}
+            meta={**old['meta'],'as_of':target,'fetched_at':now().isoformat(),'source':('Kiwoom REST prices + investor flows (KRX market) · 기존 KRX 이력 보존' if kiwoom_quotes else 'KRX OpenAPI prices + Kiwoom REST investor flows (KRX market)'),'status':'unknown','price_basis':'raw','dividend_adjusted':False,'trading_dates':sorted(set(old['meta']['trading_dates'])|{d for d in benchmark if (baseline if backfill else old['meta']['trading_dates'][0])<=d<=target}),'notes':['수급: 키움 REST ka10059, KRX 시장 기준. 백만원을 억원으로 변환; 화면은 십억원.','최근 수급은 확정 여부 미확인. 연기금등은 국민연금 단독이 아님.','외국인 보유율은 별도 ka10008 보유 비중과 공급자 기준일로 표시. 미확보는 빈값 유지.']}
             meta['trading_dates']=sorted(set(meta['trading_dates'])|{r['date'] for r in merged})
             revision_count=sum(bool(r.get('flow_revision_pending')) for r in merged)
             meta['flow_revision_pending_rows']=revision_count
