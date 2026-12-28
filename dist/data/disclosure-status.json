@@ -1,1 +1,1 @@
-{"status": "success", "checked_at": "2026-12-28T15:53:57.010605+09:00", "matched_reports": 172, "failed_codes": [], "no_report_count": 180, "removed_unverified": 0, "source": "OpenDART majorstock"}
+{"status": "failed", "checked_at": "2026-12-29T06:40:35.629842+09:00", "message": "공시 공급자 연결 오류: URLError"}
