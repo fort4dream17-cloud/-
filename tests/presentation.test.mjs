@@ -60,3 +60,13 @@ test('rolling intensity uses sums of five observed sessions and propagates missi
  const {rollingFlowIntensity}=await import('../dist/presentation.js');let a=Array.from({length:7},()=>({foreign:10,turnover:100}));
  assert.deepEqual(rollingFlowIntensity(a,'foreign'),[null,null,null,null,10,10,10]);a[3].foreign=null;assert.equal(rollingFlowIntensity(a,'foreign')[6],null);
 });
+
+test('dated screen cap normalization ranks correctly without changing signal inputs',async()=>{
+ const {rankingCapitalization}=await import('../dist/presentation.js');
+ const make=(code,amount)=>({last:{code,date:'2026-12-29'},actors:{foreign:{60:{amount,cap:null,turnover:3}},pension:{60:{amount:-amount,cap:null,turnover:-3}}}});
+ const a=make('000001',100),b=make('000002',50);
+ const av=rankingCapitalization(a,{amount:10000,date:'2026-12-30'}),bv=rankingCapitalization(b,{amount:1000,date:'2026-12-30'});
+ assert.equal(a.actors.foreign[60].cap,null);assert.equal(av.actors.foreign[60].cap,1);assert.equal(bv.actors.foreign[60].cap,5);assert.equal(av.actors.foreign[60].capDate,'2026-12-30');
+ assert.deepEqual(longFlowRanking([av,bv],'foreign','buy','cap').map(m=>m.last.code),['000002','000001']);
+ assert.equal(rankingCapitalization(a,{amount:0,date:'2026-12-30'}),a);
+});

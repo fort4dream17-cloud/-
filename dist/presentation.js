@@ -45,3 +45,12 @@ export function availableRankingMetric(items,metric){return metric==='cap'&&item
 
 export function rollingFlowIntensity(rows,key,n=5){return rows.map((_,i)=>{if(i<n-1)return null;const a=rows.slice(i-n+1,i+1);if(a.some(r=>!finite(r[key])||!finite(r.turnover)))return null;const t=a.reduce((s,r)=>s+r.turnover,0);return t>0?a.reduce((s,r)=>s+r[key],0)/t*100:null;});}
 export function snapshotFor(snapshots,code){const r=snapshots?.stocks?.[code];return r?.code===code?r:null;}
+
+// Screen-only normalization by the explicitly dated latest available cap.
+// Never mutate signal/backtest metrics or relabel a snapshot as historical data.
+export function rankingCapitalization(item,reference){
+ if(!finite(reference?.amount)||reference.amount<=0)return item;
+ const actors={...item.actors};
+ for(const actor of ['foreign','pension']){const a=actors[actor],w=a?.[60];if(!w)continue;actors[actor]={...a,60:{...w,cap:finite(w.amount)?w.amount/reference.amount*100:null,capDate:reference.date}};}
+ return {...item,actors};
+}
